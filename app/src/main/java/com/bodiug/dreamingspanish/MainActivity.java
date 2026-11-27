@@ -24,7 +24,9 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebStorage;
 import android.webkit.ValueCallback;
+import android.view.Gravity;
 import android.widget.FrameLayout;
+import android.widget.ProgressBar;
 import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 import org.json.JSONException;
@@ -54,6 +56,9 @@ public class MainActivity extends Activity {
     private boolean backLongPressTriggered;
     private boolean tvFullscreenMode;
     private final AutoFullscreenRequest autoFullscreenRequest = new AutoFullscreenRequest();
+    // Black cover with a spinner shown between picking a video and its automatic fullscreen,
+    // so the watch page never flashes up while the player loads.
+    private FrameLayout fullscreenLoadingView;
     private final Runnable autoFullscreenRunnable = this::tryAutoFullscreen;
     private int pageGeneration;
     private boolean destroyed;
@@ -165,6 +170,18 @@ public class MainActivity extends Activity {
         webView.requestFocus();
 
         root.addView(webView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+
+        fullscreenLoadingView = new FrameLayout(this);
+        fullscreenLoadingView.setBackgroundColor(Color.BLACK);
+        fullscreenLoadingView.setVisibility(View.GONE);
+        fullscreenLoadingView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        fullscreenLoadingView.addView(new ProgressBar(this), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER));
+        root.addView(fullscreenLoadingView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -607,6 +624,7 @@ public class MainActivity extends Activity {
         if (autoFullscreenEnabled && targetUrl != null) {
             cancelAutoFullscreen();
             autoFullscreenRequest.start(targetUrl);
+            fullscreenLoadingView.setVisibility(View.VISIBLE);
             scheduleAutoFullscreenAttempt(0);
         }
         postPageAction(this::selectOpenPopupIfPresent, 180);
@@ -679,13 +697,17 @@ public class MainActivity extends Activity {
     private void cancelAutoFullscreen() {
         handler.removeCallbacks(autoFullscreenRunnable);
         autoFullscreenRequest.cancel();
+        if (fullscreenLoadingView != null) fullscreenLoadingView.setVisibility(View.GONE);
     }
 
     private void pageChanged(String url) {
         pageGeneration++;
         currentPage = url;
         autoFullscreenRequest.onNavigation(url);
-        if (!autoFullscreenRequest.isPending()) handler.removeCallbacks(autoFullscreenRunnable);
+        if (!autoFullscreenRequest.isPending()) {
+            handler.removeCallbacks(autoFullscreenRunnable);
+            fullscreenLoadingView.setVisibility(View.GONE);
+        }
         else scheduleAutoFullscreenAttempt(0);
         if (tvFullscreenMode) scheduleVideoEndedCheck();
     }
