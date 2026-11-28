@@ -7,11 +7,13 @@ own access to the Dreaming Spanish service.
 
 Dreaming Spanish TV is a small Android TV app that opens the Dreaming Spanish web app in a fullscreen native `WebView`.
 
-It starts at:
+By default it starts at:
 
 ```text
 https://app.dreaming.com/spanish/browse?sort=easy&hide-watched=true
 ```
+
+You can make any filtered video list the start page instead (see the settings menu below).
 
 The app is built for TV remote navigation. It forces a desktop-style viewport, keeps the left menu visible, makes video cards easier to select, hides distracting watch-page sections, and adds TV-friendly controls for fullscreen playback, pause/play, quality selection, refresh, autoplay settings, and session reset.
 
@@ -60,6 +62,8 @@ Available settings:
 - `Website autoplay`: enable or disable Dreaming Spanish autoplay for the next video.
 - The autoplay choice is saved using the website's own setting before startup and synchronized with its switch when a watch page opens.
 - `Auto fullscreen`: enable or disable automatic TV fullscreen after selecting a video.
+- `Save filters`: save the current video list, with its sort and filters, as the page the app opens on startup and returns to with `Back`. Only browse pages can be saved.
+- `Restore defaults`: go back to the built-in start page and its default filters.
 - `Refresh page`: reload the current Dreaming Spanish page.
 - `Reset session`: clear WebView cookies, cache, local storage, session storage, history, and reload the start page.
 - `Exit`: stop playback and close the app.
@@ -155,6 +159,7 @@ git push origin v1.0.0
 - `TvWebScripts.java`: loads and caches the injected JS, and builds the small calls into it.
 - `SettingsOverlay.java`: the in-app settings menu UI and its options.
 - `DesktopHtmlInterceptor.java`: rewrites the initial HTML response to force the desktop viewport.
+- `StartPage.java`: validates and stores the configurable start page.
 - `AutoFullscreenRequest.java`: scopes automatic fullscreen retries to the selected video and invalidates cancelled requests.
 - `CursorView.java`: the on-screen pointer used in mouse mode.
 

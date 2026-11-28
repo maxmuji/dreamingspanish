@@ -25,13 +25,13 @@ import android.webkit.WebViewClient;
 import android.webkit.WebStorage;
 import android.webkit.ValueCallback;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 import org.json.JSONException;
 import org.json.JSONTokener;
 
 public class MainActivity extends Activity {
-    private static final String START_URL =
-            "https://app.dreaming.com/spanish/browse?sort=easy&hide-watched=true";
+    private static final String PREF_START_PAGE = "start_page";
     private static final int SCROLL_STEP_DP = 170;
     private static final int MOUSE_STEP_DP = 34;
     private static final long CURSOR_IDLE_TIMEOUT_MS = 3000;
@@ -58,6 +58,7 @@ public class MainActivity extends Activity {
     private int pageGeneration;
     private boolean destroyed;
     private String currentPage;
+    private String startUrl = StartPage.DEFAULT_URL;
     private SharedPreferences preferences;
     private final Runnable showSettingsRunnable = () -> {
         backLongPressTriggered = true;
@@ -89,6 +90,25 @@ public class MainActivity extends Activity {
                 cancelAutoFullscreen();
             }
             preferences.edit().putBoolean(PREF_AUTO_FULLSCREEN, enabled).apply();
+        }
+
+        @Override
+        public void onSetStartPageRequested() {
+            String page = StartPage.fromCurrentPage(webView == null ? null : webView.getUrl());
+            if (page == null) {
+                Toast.makeText(MainActivity.this, "Open the video list with the filters you want first", Toast.LENGTH_LONG).show();
+                return;
+            }
+            startUrl = page;
+            preferences.edit().putString(PREF_START_PAGE, page).apply();
+            Toast.makeText(MainActivity.this, "Filters saved", Toast.LENGTH_SHORT).show();
+        }
+
+        @Override
+        public void onResetStartPageRequested() {
+            startUrl = StartPage.DEFAULT_URL;
+            preferences.edit().remove(PREF_START_PAGE).apply();
+            Toast.makeText(MainActivity.this, "Default filters restored", Toast.LENGTH_SHORT).show();
         }
 
         @Override
@@ -128,6 +148,7 @@ public class MainActivity extends Activity {
         preferences = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         autoplayEnabled = preferences.getBoolean(PREF_WEBSITE_AUTOPLAY, true);
         autoFullscreenEnabled = preferences.getBoolean(PREF_AUTO_FULLSCREEN, true);
+        startUrl = StartPage.resolve(preferences.getString(PREF_START_PAGE, null));
 
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -163,7 +184,7 @@ public class MainActivity extends Activity {
         }
 
         if (savedInstanceState == null) {
-            webView.loadUrl(START_URL);
+            webView.loadUrl(startUrl);
         } else {
             webView.restoreState(savedInstanceState);
         }
@@ -210,15 +231,14 @@ public class MainActivity extends Activity {
             exitFullScreenVideo();
         } else if (webView != null && !isStartPage(webView.getUrl())) {
             pageGeneration++;
-            webView.loadUrl(START_URL);
+            webView.loadUrl(startUrl);
         } else {
             finish();
         }
     }
 
     private boolean isStartPage(String url) {
-        return url != null && START_URL.equals(
-                Uri.parse(url).buildUpon().fragment(null).build().toString());
+        return StartPage.isSamePage(url, startUrl);
     }
 
     private void handleBackAction() {
@@ -376,7 +396,7 @@ public class MainActivity extends Activity {
         cookieManager.removeAllCookies(value -> {
             if (destroyed) return;
             cookieManager.flush();
-            webView.loadUrl(START_URL);
+            webView.loadUrl(startUrl);
         });
     }
 
