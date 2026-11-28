@@ -24,7 +24,9 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebStorage;
 import android.webkit.ValueCallback;
+import android.view.Gravity;
 import android.widget.FrameLayout;
+import android.widget.ProgressBar;
 import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 import org.json.JSONException;
@@ -39,6 +41,7 @@ public class MainActivity extends Activity {
     private static final String PREFS_NAME = "dreaming_spanish_tv";
     private static final String PREF_WEBSITE_AUTOPLAY = "website_autoplay";
     private static final String PREF_AUTO_FULLSCREEN = "auto_fullscreen";
+    private static final int SEEK_SECONDS = 10;
 
     private WebView webView;
     private FrameLayout root;
@@ -54,6 +57,9 @@ public class MainActivity extends Activity {
     private boolean backLongPressTriggered;
     private boolean tvFullscreenMode;
     private final AutoFullscreenRequest autoFullscreenRequest = new AutoFullscreenRequest();
+    // Black cover with a spinner shown between picking a video and its automatic fullscreen,
+    // so the watch page never flashes up while the player loads.
+    private FrameLayout fullscreenLoadingView;
     private final Runnable autoFullscreenRunnable = this::tryAutoFullscreen;
     private int pageGeneration;
     private boolean destroyed;
@@ -165,6 +171,18 @@ public class MainActivity extends Activity {
         webView.requestFocus();
 
         root.addView(webView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+
+        fullscreenLoadingView = new FrameLayout(this);
+        fullscreenLoadingView.setBackgroundColor(Color.BLACK);
+        fullscreenLoadingView.setVisibility(View.GONE);
+        fullscreenLoadingView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        fullscreenLoadingView.addView(new ProgressBar(this), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER));
+        root.addView(fullscreenLoadingView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -332,11 +350,21 @@ public class MainActivity extends Activity {
             }
         }
 
+        if (keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || keyCode == KeyEvent.KEYCODE_MEDIA_REWIND) {
+            int delta = keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD ? SEEK_SECONDS : -SEEK_SECONDS;
+            evaluatePageScript(tvWebScripts.seekCall(delta), value -> {
+                if (!"true".equals(value)) scrollPage(delta > 0 ? 1 : -1);
+            });
+            return true;
+        }
+
         if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-            navigateToElement("left");
+            if (tvFullscreenMode) seekOrNavigate(-SEEK_SECONDS, "left");
+            else navigateToElement("left");
             return true;
         } else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            navigateToElement("right");
+            if (tvFullscreenMode) seekOrNavigate(SEEK_SECONDS, "right");
+            else navigateToElement("right");
             return true;
         } else if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
             navigateToElement("up");
@@ -345,16 +373,18 @@ public class MainActivity extends Activity {
             navigateToElement("down");
             return true;
         } else if (isConfirmKey(keyCode)) {
-            clickSelectedElement();
+            if (tvFullscreenMode) {
+                confirmInTvFullscreen();
+            } else {
+                clickSelectedElement();
+            }
             return true;
         } else if (keyCode == KeyEvent.KEYCODE_PAGE_DOWN
-                || keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN
-                || keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) {
+                || keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN) {
             scrollPage(1);
             return true;
         } else if (keyCode == KeyEvent.KEYCODE_PAGE_UP
-                || keyCode == KeyEvent.KEYCODE_CHANNEL_UP
-                || keyCode == KeyEvent.KEYCODE_MEDIA_REWIND) {
+                || keyCode == KeyEvent.KEYCODE_CHANNEL_UP) {
             scrollPage(-1);
             return true;
         }
@@ -564,6 +594,18 @@ public class MainActivity extends Activity {
                         webView.getWidth(), webView.getHeight(), "click"));
     }
 
+    private void seekOrNavigate(int seconds, String direction) {
+        evaluatePageScript(tvWebScripts.fullscreenSeekCall(seconds), value -> {
+            if (!"true".equals(value)) navigateToElement(direction);
+        });
+    }
+
+    private void confirmInTvFullscreen() {
+        evaluatePageScript(tvWebScripts.fullscreenConfirmCall(), value -> {
+            if (!"true".equals(value)) clickSelectedElement();
+        });
+    }
+
     private void clickSelectedElement() {
         evaluateElementAction(tvWebScripts.selectedElementActionCall("click"));
     }
@@ -597,6 +639,7 @@ public class MainActivity extends Activity {
         if (autoFullscreenEnabled && targetUrl != null) {
             cancelAutoFullscreen();
             autoFullscreenRequest.start(targetUrl);
+            fullscreenLoadingView.setVisibility(View.VISIBLE);
             scheduleAutoFullscreenAttempt(0);
         }
         postPageAction(this::selectOpenPopupIfPresent, 180);
@@ -669,13 +712,17 @@ public class MainActivity extends Activity {
     private void cancelAutoFullscreen() {
         handler.removeCallbacks(autoFullscreenRunnable);
         autoFullscreenRequest.cancel();
+        if (fullscreenLoadingView != null) fullscreenLoadingView.setVisibility(View.GONE);
     }
 
     private void pageChanged(String url) {
         pageGeneration++;
         currentPage = url;
         autoFullscreenRequest.onNavigation(url);
-        if (!autoFullscreenRequest.isPending()) handler.removeCallbacks(autoFullscreenRunnable);
+        if (!autoFullscreenRequest.isPending()) {
+            handler.removeCallbacks(autoFullscreenRunnable);
+            fullscreenLoadingView.setVisibility(View.GONE);
+        }
         else scheduleAutoFullscreenAttempt(0);
         if (tvFullscreenMode) scheduleVideoEndedCheck();
     }

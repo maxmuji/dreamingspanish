@@ -71,6 +71,7 @@
     const player = sourcePlayer || document.querySelector('.ds-shaka-player,.ds-youtube-player');
     const host = (player && player.closest && player.closest('.embed-responsive')) || player;
     if (action === 'fullscreen') return true;
+    if (action === 'seek') return window.__dsTvSeek(Number(value) || 0);
     if (action === 'quality') { const menu = host?.querySelector(':scope > .ds-tv-player-quality-menu'); if (menu) { const open = menu.classList.toggle('show'); const controls = host.querySelector(':scope > .ds-tv-player-controls'); if (open && window.__dsTvRevealPlayerControls) { window.__dsTvRevealPlayerControls(menu); } else if (!open) { controls?.classList.remove('__ds-tv-reveal'); } return true; } return false; }
     if (action === 'set-quality') { document.querySelectorAll('.ds-tv-player-quality-menu button').forEach((b) => b.classList.toggle('__ds-tv-quality-active', b.dataset.dsTvPlayerValue === (value || 'default'))); const menu = source?.closest?.('.ds-tv-player-quality-menu') || host?.querySelector(':scope > .ds-tv-player-quality-menu'); const targetHost = menu?.closest('.embed-responsive') || host; const targetPlayer = targetHost?.querySelector('.ds-shaka-player,.ds-youtube-player') || player; const controls = targetHost?.querySelector(':scope > .ds-tv-player-controls'); menu?.classList.remove('show'); setTimeout(() => controls?.classList.remove('__ds-tv-reveal'), 450); if (targetPlayer?.classList.contains('ds-youtube-player')) return !!((window.__dsTvYoutubeCommand && window.__dsTvYoutubeCommand('setPlaybackQuality', [value || 'default'])) | (window.__dsTvYoutubeCommand && window.__dsTvYoutubeCommand('setPlaybackQualityRange', [value || 'default']))); return window.__dsTvShakaQuality && window.__dsTvShakaQuality(value || 'default'); }
     if (action === 'pause') { const v = player?.querySelector('video') || document.querySelector('video'); if (v) { v.pause && v.pause(); return true; } window.__dsTvYoutubePaused = true; return window.__dsTvYoutubeCommand && window.__dsTvYoutubeCommand('pauseVideo', []); }
@@ -93,7 +94,9 @@
       oldMenu?.remove();
       const controls = document.createElement('div'); controls.className = 'ds-tv-player-controls';
       const makeButton = (text, action, value) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.setAttribute('aria-label', text); b.dataset.dsTvPlayerAction = action; if (value) b.dataset.dsTvPlayerValue = value; return b; };
+      controls.appendChild(makeButton('-10s', 'seek', '-10'));
       controls.appendChild(makeButton('Play/Pause', 'play-pause'));
+      controls.appendChild(makeButton('+10s', 'seek', '10'));
       controls.appendChild(makeButton('Quality', 'quality'));
       controls.appendChild(makeButton('Fullscreen', 'fullscreen'));
       const menu = document.createElement('div'); menu.className = 'ds-tv-player-quality-menu';
@@ -318,12 +321,93 @@
     return true;
   };
 
-  window.__dsTvHideVisiblePlayerControls = function () {
+  // YouTube's iframe reports its position in infoDelivery messages; remember the latest so a
+  // skip can be computed without a round trip.
+  if (!window.__dsTvYoutubeTimeListener) {
+    window.__dsTvYoutubeTimeListener = true;
+    window.addEventListener('message', (event) => {
+      if (event.origin !== 'https://www.youtube.com') return;
+      let data; try { data = JSON.parse(event.data); } catch (e) { return; }
+      const info = data && data.event === 'infoDelivery' && data.info;
+      if (!info) return;
+      const prev = window.__dsTvYoutubeTime || {};
+      window.__dsTvYoutubeTime = {
+        time: typeof info.currentTime === 'number' ? info.currentTime : prev.time,
+        duration: typeof info.duration === 'number' ? info.duration : prev.duration,
+        playing: typeof info.playerState === 'number' ? info.playerState === 1 : prev.playing,
+        at: Date.now(),
+      };
+    });
+  }
+
+  const formatTime = (t) => { t = Math.max(0, Math.floor(t || 0)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = String(t % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + sec : m + ':' + sec; };
+  const showSeekIndicator = (delta, time, duration) => {
+    let el = document.querySelector('.ds-tv-seek-indicator');
+    if (!el) {
+      el = document.createElement('div'); el.className = 'ds-tv-seek-indicator';
+      el.style.cssText = 'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);z-index:2147483004;background:rgba(12,16,22,.92);color:#fff;font:600 20px system-ui,sans-serif;padding:10px 18px;border-radius:8px;pointer-events:none;transition:opacity .2s linear;';
+      document.body.appendChild(el);
+    }
+    el.textContent = (delta < 0 ? '\u00ab ' + -delta + 's' : delta + 's \u00bb') + '   ' + formatTime(time) + (duration ? ' / ' + formatTime(duration) : '');
+    el.style.opacity = '1';
+    clearTimeout(window.__dsTvSeekIndicatorTimer);
+    window.__dsTvSeekIndicatorTimer = setTimeout(() => { el.style.opacity = '0'; }, 1200);
+  };
+
+  window.__dsTvSeek = function (delta) {
+    if (!location.href.includes('/watch') || !delta) return false;
+    const v = document.querySelector('.ds-watch-page video') || document.querySelector('video');
+    if (v) {
+      const end = isFinite(v.duration) ? v.duration : Infinity;
+      const target = Math.max(0, Math.min(end - 0.5, (v.currentTime || 0) + delta));
+      v.currentTime = target;
+      showSeekIndicator(delta, target, isFinite(v.duration) ? v.duration : 0);
+      return true;
+    }
+    const yt = window.__dsTvYoutubeTime;
+    if (!yt || typeof yt.time !== 'number') return false;
+    const now = yt.time + (yt.playing ? (Date.now() - yt.at) / 1000 : 0);
+    const target = Math.max(0, yt.duration ? Math.min(yt.duration - 0.5, now + delta) : now + delta);
+    if (!window.__dsTvYoutubeCommand('seekTo', [target, true])) return false;
+    window.__dsTvYoutubeTime = { ...yt, time: target, at: Date.now() };
+    showSeekIndicator(delta, target, yt.duration);
+    return true;
+  };
+
+  // Left/right while watching fullscreen with the controls hidden skip back/forward; with the
+  // controls showing they move between the controls as before.
+  window.__dsTvFullscreenSeek = function (delta) {
+    if (playerControlsVisible()) return false;
+    window.__dsTvSeek(delta);
+    return true;
+  };
+
+  const playerControlsVisible = () => {
     const visible = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 20 && r.height > 20 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth && s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0'; };
-    const controls = [...document.querySelectorAll('.ds-tv-player-controls.__ds-tv-reveal,.ds-tv-player-controls.__ds-tv-selection-active,.ds-shaka-player.__ds-tv-reveal-player-controls')];
-    if (!controls.some(visible)) return false;
+    return [...document.querySelectorAll('.ds-tv-player-controls.__ds-tv-reveal,.ds-tv-player-controls.__ds-tv-selection-active,.ds-shaka-player.__ds-tv-reveal-player-controls')].some(visible);
+  };
+
+  window.__dsTvHideVisiblePlayerControls = function () {
+    if (!playerControlsVisible()) return false;
     document.querySelectorAll('.ds-tv-player-controls').forEach((el) => el.classList.remove('__ds-tv-reveal', '__ds-tv-selection-active'));
     document.querySelectorAll('.ds-shaka-player').forEach((el) => el.classList.remove('__ds-tv-reveal-player-controls'));
+    return true;
+  };
+
+  // OK while watching full screen with the controls hidden toggles play/pause, like other TV
+  // video apps, and shows the controls with Play/Pause selected. While the controls are showing,
+  // OK falls through (returns false) and activates whichever control is selected.
+  window.__dsTvFullscreenConfirm = function () {
+    if (playerControlsVisible()) return false;
+    const button = document.querySelector('.embed-responsive > .ds-tv-player-controls [data-ds-tv-player-action="play-pause"]') || document.querySelector('[data-ds-tv-player-action="play-pause"]');
+    if (!window.__dsTvSetPlayback('toggle')) return false;
+    if (button) {
+      document.querySelectorAll('.__ds-tv-selected').forEach((el) => el.classList.remove('__ds-tv-selected'));
+      window.__dsTvSelected = button; button.classList.add('__ds-tv-selected');
+      button.closest('.ds-tv-player-controls')?.classList.add('__ds-tv-selection-active');
+      button.focus && button.focus({ preventScroll: true });
+    }
+    if (window.__dsTvRevealPlayerControls) window.__dsTvRevealPlayerControls(button);
     return true;
   };
 
