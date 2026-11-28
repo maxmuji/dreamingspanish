@@ -22,6 +22,10 @@ class SettingsOverlay {
 
         void onAutoFullscreenChanged(boolean enabled);
 
+        void onSetStartPageRequested();
+
+        void onResetStartPageRequested();
+
         void onRefreshRequested();
 
         void onResetRequested();
@@ -34,9 +38,11 @@ class SettingsOverlay {
     private static final int NAVIGATION_INDEX = 0;
     private static final int AUTOPLAY_INDEX = 1;
     private static final int AUTO_FULLSCREEN_INDEX = 2;
-    private static final int REFRESH_INDEX = 3;
-    private static final int RESET_INDEX = 4;
-    private static final int EXIT_INDEX = 5;
+    private static final int SET_START_PAGE_INDEX = 3;
+    private static final int RESET_START_PAGE_INDEX = 4;
+    private static final int REFRESH_INDEX = 5;
+    private static final int RESET_INDEX = 6;
+    private static final int EXIT_INDEX = 7;
 
     private final Context context;
     private final FrameLayout root;
@@ -91,6 +97,8 @@ class SettingsOverlay {
         addItem(panel, navigationModeLabel());
         addItem(panel, autoplayLabel());
         addItem(panel, autoFullscreenLabel());
+        addItem(panel, "Save filters");
+        addItem(panel, "Restore defaults");
         addItem(panel, "Refresh page");
         addItem(panel, "Reset session");
         addItem(panel, "Exit");
@@ -202,6 +210,12 @@ class SettingsOverlay {
             items.get(AUTO_FULLSCREEN_INDEX).setText(autoFullscreenLabel());
             updateSelection();
             listener.onAutoFullscreenChanged(autoFullscreenEnabled);
+        } else if (selectedIndex == SET_START_PAGE_INDEX) {
+            hide();
+            listener.onSetStartPageRequested();
+        } else if (selectedIndex == RESET_START_PAGE_INDEX) {
+            hide();
+            listener.onResetStartPageRequested();
         } else if (selectedIndex == REFRESH_INDEX) {
             hide();
             listener.onRefreshRequested();
