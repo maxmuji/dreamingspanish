@@ -345,7 +345,11 @@ public class MainActivity extends Activity {
             navigateToElement("down");
             return true;
         } else if (isConfirmKey(keyCode)) {
-            clickSelectedElement();
+            if (tvFullscreenMode) {
+                confirmInTvFullscreen();
+            } else {
+                clickSelectedElement();
+            }
             return true;
         } else if (keyCode == KeyEvent.KEYCODE_PAGE_DOWN
                 || keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN
@@ -562,6 +566,12 @@ public class MainActivity extends Activity {
                 tvWebScripts.pointerActionCall(
                         cursorView.getCursorX(), cursorView.getCursorY(),
                         webView.getWidth(), webView.getHeight(), "click"));
+    }
+
+    private void confirmInTvFullscreen() {
+        evaluatePageScript(tvWebScripts.fullscreenConfirmCall(), value -> {
+            if (!"true".equals(value)) clickSelectedElement();
+        });
     }
 
     private void clickSelectedElement() {
