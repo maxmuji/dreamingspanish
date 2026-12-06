@@ -2,7 +2,7 @@ package com.bodiug.dreamingspanish;
 
 public final class StartPageTest {
     public static void main(String[] args) {
-        String filtered = "https://app.dreaming.com/spanish/browse?level=beginner%2Cintermediate&hide-watched=true";
+        String filtered = "https://app.dreaming.com/spanish/browse?sort=easy&hide-watched=true";
         require(filtered.equals(StartPage.fromCurrentPage(filtered)), "A filtered browse page can be saved as is");
         require(filtered.equals(StartPage.fromCurrentPage(filtered + "#top")), "The fragment is dropped");
         require("https://app.dreaming.com/french/browse".equals(StartPage.fromCurrentPage("https://app.dreaming.com/french/browse")),

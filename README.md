@@ -10,7 +10,7 @@ Dreaming Spanish TV is a small Android TV app that opens the Dreaming Spanish we
 By default it starts at:
 
 ```text
-https://app.dreaming.com/spanish/browse?sort=easy&hide-watched=true
+https://app.dreaming.com/spanish/browse?level=beginner%2Cintermediate&hide-watched=true
 ```
 
 You can make any filtered video list the start page instead (see the settings menu below).

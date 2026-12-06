@@ -6,7 +6,7 @@ import java.net.URISyntaxException;
 /** Decides which pages may become the start page and normalizes them for comparison. */
 final class StartPage {
     static final String DEFAULT_URL =
-            "https://app.dreaming.com/spanish/browse?sort=easy&hide-watched=true";
+            "https://app.dreaming.com/spanish/browse?level=beginner%2Cintermediate&hide-watched=true";
 
     private StartPage() {
     }
